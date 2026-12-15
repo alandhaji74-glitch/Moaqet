@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#073b2a"><meta name="description" content="القرآن الكريم بصوت الشيخ محمود خليل الحصري - المصحف المرتل">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<title data-i18n="pageTitle">القرآن الكريم - الحصري</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<div class="header-top">
+  <button type="button" id="adminToggleBtn" class="admin-trigger">وضع الإدارة</button>
+  <div class="header-left-controls">
+    <div class="lang-dropdown" id="langDropdown">
+      <button type="button" id="langTrigger" class="lang-trigger" aria-haspopup="listbox" aria-expanded="false">
+        <span id="currentLangFlag" class="flag-box"></span>
+        <span id="currentLangName">العربية</span>
+        <span class="lang-arrow">▾</span>
+      </button>
+      <ul id="langMenu" class="lang-menu" role="listbox" hidden></ul>
+    </div>
+    <div class="nav-drawer-wrap" id="navMenuWrap">
+      <button type="button" id="navMenuTrigger" class="hamburger-btn" aria-label="القائمة" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <ul id="navDrawerMenu" class="nav-drawer-menu" role="menu" hidden>
+        <li role="none"><button type="button" id="menuQuranBtn" class="nav-drawer-item active" role="menuitem" data-i18n="menuQuran">القرآن الكريم</button></li>
+        <li role="none"><button type="button" id="menuPrayerBtn" class="nav-drawer-item" role="menuitem" data-i18n="prayerHeading">مواقيت الصلاة</button></li>
+      </ul>
+    </div>
+  </div>
+</div>
+<div class="ornament">۞</div>
+<h1 data-i18n="appTitle">القرآن الكريم</h1>
+<p data-i18n="reciterName">بصوت الشيخ محمود خليل الحصري</p>
+<small data-i18n="mushafInfo">المصحف المرتل · رواية حفص عن عاصم</small>
+</header>
+<main>
+<section class="intro"><div class="bism">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div><p data-i18n="introText">استمع واقرأ، واحفظ السور على جهازك للاستماع دون إنترنت.</p></section>
+
+<section id="adminLockCard" class="card admin-lock-card" hidden>
+  <div class="section-head">
+    <h2>تسجيل دخول الإدارة</h2>
+    <button type="button" id="adminCancelLockBtn" class="admin-close-btn">إلغاء</button>
+  </div>
+  <p class="admin-lock-hint admin-manager-only">المدير: Aland Haji</p>
+  <div class="admin-lock-row">
+    <input id="adminPinInput" type="password" placeholder="كلمة المرور..." autocomplete="current-password">
+    <button type="button" id="adminUnlockBtn">دخول</button>
+  </div>
+  <p id="adminLockMsg" class="admin-lock-msg" role="status"></p>
+</section>
+
+<section id="adminPanel" class="card admin-panel" hidden>
+  <div class="section-head">
+    <div class="admin-title-wrap">
+      <h2>لوحة إدارة التطبيق (Admin)</h2>
+      <span id="adminManagerBadge" class="admin-manager-badge">المدير: Aland Haji</span>
+    </div>
+    <div class="admin-head-actions">
+      <button type="button" id="lockAdminBtn" class="gold admin-close-btn">قفل الإدارة</button>
+      <button type="button" id="closeAdminBtn" class="admin-close-btn">إغلاق</button>
+    </div>
+  </div>
+  <div id="adminStats" class="admin-stats"></div>
+  <div class="admin-actions">
+    <button type="button" id="scanLocalAudioBtn">فحص ملفات الصوت المحلية (./audio/)</button>
+    <button type="button" id="deleteCurrentSavedBtn" class="stop">حذف صوت السورة الحالية المحفوظة</button>
+    <button type="button" id="clearCacheBtn" class="gold">تنظيف كاش النصوص والتوقيتات</button>
+  </div>
+  <p id="adminStatus" class="admin-status" role="status"></p>
+  <div id="localAudioReport" class="local-audio-report"></div>
+</section>
+
+<section class="player card">
+<div class="now"><span data-i18n="selectedSurahLabel">السورة المختارة</span><strong id="currentName">الفاتحة</strong></div>
+<audio id="audio" controls preload="metadata"></audio>
+<div class="ayah-controls">
+<label for="ayahNumber" data-i18n="ayahLabel">ابدأ من الآية رقم:</label>
+<input id="ayahNumber" type="number" min="1" value="1" inputmode="numeric">
+<button id="playFromAyah" type="button" data-i18n="playFromAyah">تشغيل من هذه الآية</button>
+<button id="pauseBtn" class="stop" type="button" data-i18n="pauseBtn">إيقاف</button>
+</div>
+<div class="actions"><button id="playBtn" type="button" data-i18n="playBtn">تشغيل من البداية</button><button id="downloadBtn" class="gold" type="button" data-i18n="downloadBtn">تنزيل السورة دون إنترنت</button></div>
+<p id="status" role="status" data-i18n="initialStatus">اختر سورة للبدء.</p>
+<div class="progress"><div id="progressBar"></div></div>
+</section>
+
+<section class="card top-search-card">
+<div class="search-bar-wrap">
+<input id="search" class="top-search-input" type="search" placeholder="ابحث عن سورة...">
+</div>
+<div id="searchResults" class="search-results" aria-live="polite"></div>
+</section>
+
+<section class="card prayer-card" id="prayerSection" hidden>
+<div class="section-head">
+  <div class="prayer-title-wrap">
+    <h2 data-i18n="prayerHeading">مواقيت الصلاة</h2>
+    <span id="prayerLocationLabel" class="prayer-location-badge" data-i18n="prayerLocationPrompt">اضغط لتحديد الموقع</span>
+  </div>
+  <div class="prayer-head-actions">
+    <button type="button" id="locatePrayerBtn" class="prayer-btn" data-i18n="prayerLocateBtn">تحديد موقعي</button>
+    <button type="button" id="refreshPrayerBtn" class="gold prayer-btn" data-i18n="prayerRefreshBtn">تحديث</button>
+  </div>
+</div>
+<div class="prayer-next-banner" id="prayerNextBanner" hidden>
+  <span class="prayer-next-label" data-i18n="prayerNextLabel">الصلاة القادمة:</span>
+  <strong id="prayerNextName">—</strong>
+  <span class="prayer-countdown-pill" id="prayerCountdown">00:00:00</span>
+</div>
+<div class="prayer-grid" id="prayerGrid">
+  <div class="prayer-item" data-prayer="Fajr"><span class="prayer-name" data-i18n="prayerFajr">الفجر</span><strong class="prayer-time" id="time-Fajr">--:--</strong></div>
+  <div class="prayer-item" data-prayer="Sunrise"><span class="prayer-name" data-i18n="prayerSunrise">الشروق</span><strong class="prayer-time" id="time-Sunrise">--:--</strong></div>
+  <div class="prayer-item" data-prayer="Dhuhr"><span class="prayer-name" data-i18n="prayerDhuhr">الظهر</span><strong class="prayer-time" id="time-Dhuhr">--:--</strong></div>
+  <div class="prayer-item" data-prayer="Asr"><span class="prayer-name" data-i18n="prayerAsr">العصر</span><strong class="prayer-time" id="time-Asr">--:--</strong></div>
+  <div class="prayer-item" data-prayer="Maghrib"><span class="prayer-name" data-i18n="prayerMaghrib">المغرب</span><strong class="prayer-time" id="time-Maghrib">--:--</strong></div>
+  <div class="prayer-item" data-prayer="Isha"><span class="prayer-name" data-i18n="prayerIsha">العشاء</span><strong class="prayer-time" id="time-Isha">--:--</strong></div>
+</div>
+<p id="prayerStatus" class="prayer-status" role="status"></p>
+</section>
+
+<section class="card reading" id="readingSection">
+<div class="section-head"><h2 id="readTitle">قراءة القرآن</h2><span class="muted" data-i18n="uthmaniLabel">الرسم العثماني</span></div>
+<div id="verses" class="verses" data-i18n="chooseSurahPrompt">اختر سورة لعرض آياتها.</div>
+</section>
+
+<section class="card">
+<div class="section-head"><h2 data-i18n="surahsHeading">سور القرآن الكريم</h2></div>
+<div id="surahList" class="surah-list"><p data-i18n="loadingSurahs">جارٍ تحميل قائمة السور...</p></div>
+</section>
+</main>
+<footer><span data-i18n="footerDua">اللهم اجعل القرآن ربيع قلوبنا ونور صدورنا</span><br><small data-i18n="footerCredit">تطوير التطبيق: Aland Haji</small></footer>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body></html>
