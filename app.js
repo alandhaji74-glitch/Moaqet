@@ -480,7 +480,7 @@ choose(1, { restoreSavedAyah: true, scrollToReading: false });
 
 
 const ADMIN_PIN_HASH = "7a0dbd1cba3f466b660e6328d7ad7848d59b6209ab55d5237ee04653b64be3f2";
-const ADMIN_UNLOCK_KEY = "husary-admin-unlocked-v15";
+const ADMIN_UNLOCK_KEY = "husary-admin-unlocked-v16";
 const ADMIN_MANAGER_NAME = "Aland Haji";
 
 const adminToggleBtn = document.getElementById("adminToggleBtn");
@@ -1094,3 +1094,689 @@ if (menuPrayerBtn) {
     initPrayerTimes(false);
   };
 }
+
+
+// ===== Study Hub: Surah/Juz Grouped View, Continue Reading, Bookmarks, Notes, Settings =====
+const RECENT_HISTORY_KEY = "husary-recent-history-v1";
+const BOOKMARKS_KEY = "husary-bookmarks-v1";
+const NOTES_KEY = "husary-notes-v1";
+const SETTINGS_KEY = "husary-reading-settings-v1";
+
+const DEFAULT_SETTINGS = {
+  fontSize: 23,
+  theme: "classic",
+  autoScroll: true,
+  showAyahNumbers: true
+};
+
+let browseMode = "surah";
+let activeStudyTab = "browse";
+let readingSettings = loadReadingSettings();
+
+function loadJsonArray(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveJsonArray(key, arr) {
+  try {
+    localStorage.setItem(key, JSON.stringify(arr));
+  } catch (e) {}
+}
+
+function loadReadingSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === "object" ? parsed : {}) };
+  } catch (e) {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveReadingSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(readingSettings));
+  } catch (e) {}
+}
+
+function applyReadingSettingsUI() {
+  const versesEl = document.getElementById("verses");
+  if (versesEl) {
+    versesEl.style.fontSize = readingSettings.fontSize + "px";
+    versesEl.classList.toggle("hide-ayah-nums", !readingSettings.showAyahNumbers);
+  }
+  document.body.classList.remove("theme-sepia", "theme-dark");
+  if (readingSettings.theme === "sepia") document.body.classList.add("theme-sepia");
+  if (readingSettings.theme === "dark") document.body.classList.add("theme-dark");
+
+  const fontSizeRange = document.getElementById("fontSizeRange");
+  const fontSizeValue = document.getElementById("fontSizeValue");
+  const themeSelect = document.getElementById("themeSelect");
+  const autoScrollCheck = document.getElementById("autoScrollCheck");
+  const showAyahNumCheck = document.getElementById("showAyahNumCheck");
+
+  if (fontSizeRange) fontSizeRange.value = String(readingSettings.fontSize);
+  if (fontSizeValue) fontSizeValue.textContent = readingSettings.fontSize + "px";
+  if (themeSelect) themeSelect.value = readingSettings.theme;
+  if (autoScrollCheck) autoScrollCheck.checked = Boolean(readingSettings.autoScroll);
+  if (showAyahNumCheck) showAyahNumCheck.checked = Boolean(readingSettings.showAyahNumbers);
+}
+
+function formatRelativeTime(ts) {
+  const diffSec = Math.max(0, Math.floor((Date.now() - Number(ts || Date.now())) / 1000));
+  if (diffSec < 60) return t(lang, "justNow");
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return t(lang, "minutesAgo", mins);
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return t(lang, "hoursAgo", hrs);
+  const days = Math.floor(hrs / 24);
+  return t(lang, "daysAgo", days);
+}
+
+function recordRecentReading(surahNum, ayahNum) {
+  const s = Number(surahNum);
+  const a = Math.max(1, Number(ayahNum) || 1);
+  if (!Number.isInteger(s) || s < 1 || s > 114) return;
+  let items = loadJsonArray(RECENT_HISTORY_KEY).filter(x => Number(x.surah) !== s);
+  items.unshift({ surah: s, ayah: a, updatedAt: Date.now() });
+  items = items.slice(0, 5);
+  saveJsonArray(RECENT_HISTORY_KEY, items);
+  renderRecentChips();
+  updateNoteTargetLabel();
+}
+
+function renderRecentChips() {
+  const row = document.getElementById("recentChipsRow");
+  const countNum = document.getElementById("recentCountNum");
+  if (!row) return;
+  let items = loadJsonArray(RECENT_HISTORY_KEY);
+  if (!items.length) {
+    items = [{ surah: selected || 1, ayah: currentAyah || 1, updatedAt: Date.now() }];
+  }
+  if (countNum) countNum.textContent = String(items.length);
+  row.innerHTML = "";
+  items.forEach(item => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "recent-chip";
+    const sName = surahLabel(item.surah);
+    btn.innerHTML = `
+      <span class="recent-chip-badge">${item.ayah}</span>
+      <span class="recent-chip-meta">
+        <strong>${sName}</strong>
+        <small>${t(lang, "ayahWord")} ${item.ayah} · ${formatRelativeTime(item.updatedAt)}</small>
+      </span>
+    `;
+    btn.onclick = async () => {
+      switchStudyTab("browse");
+      await choose(item.surah, { restoreSavedAyah: false, scrollToReading: true });
+      highlightSavedAyah(item.ayah, true);
+    };
+    row.appendChild(btn);
+  });
+}
+
+function getSurahsByJuz() {
+  const groups = [];
+  for (let j = 1; j <= 30; j++) {
+    const startSurah = JUZ_START_SURAHS[j - 1];
+    const nextStartSurah = j < 30 ? JUZ_START_SURAHS[j] : 115;
+    const endSurah = Math.max(startSurah, nextStartSurah - 1);
+    const items = surahs.filter(s => s.number >= startSurah && s.number <= endSurah);
+    groups.push({ juz: j, items });
+  }
+  return groups;
+}
+
+function buildSurahCardButton(s) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "surah" + (s.number === selected ? " active" : "");
+  const place = (s.number === 1 || s.number === 9 || s.number >= 87)
+    ? t(lang, "meccan")
+    : t(lang, "medinan");
+  const count = SURAH_AYAH_COUNTS[s.number - 1] || 0;
+  const displayName = s[lang] || s.ar;
+  const badge = savedSurahs.has(s.number) ? t(lang, "downloadedTag") : "";
+  b.innerHTML = `<span class="num">${s.number}</span><span>${displayName}<br><small>${place} · ${count} ${t(lang, "ayahsWord")}</small></span><span class="downloaded" id="d${s.number}">${badge}</span>`;
+  b.onclick = () => choose(s.number, { restoreSavedAyah: true, scrollToReading: true });
+  return b;
+}
+
+render = function(filter = "") {
+  const trimmed = (filter || "").trim();
+  const browserHeading = document.getElementById("browserHeading");
+  const browserModeBadge = document.getElementById("browserModeBadge");
+
+  if (browseMode === "juz" && !trimmed) {
+    if (browserHeading) browserHeading.textContent = `${t(lang, "subTabJuz")} (1 – 30)`;
+    if (browserModeBadge) browserModeBadge.textContent = "30";
+    list.className = "juz-direct-grid";
+    list.innerHTML = "";
+    JUZ_LIST.forEach(item => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "juz-card-btn";
+      const sName = surahLabel(item.surah);
+      btn.innerHTML = `
+        <div>
+          <strong>${t(lang, "juzWord")} ${item.juz}</strong>
+          <small>${sName} · ${t(lang, "ayahWord")} ${item.ayah}</small>
+        </div>
+        <span class="num">${item.startPage}</span>
+      `;
+      btn.onclick = async () => {
+        await choose(item.surah, { restoreSavedAyah: false, scrollToReading: true });
+        highlightSavedAyah(item.ayah, true);
+      };
+      list.appendChild(btn);
+    });
+    renderSearchQuickResults(filter);
+    return;
+  }
+
+  if (browserHeading) browserHeading.textContent = t(lang, "surahsHeading");
+  if (browserModeBadge) browserModeBadge.textContent = "114";
+
+  if (trimmed) {
+    list.className = "surah-list";
+    const matches = getMatchingSurahs(trimmed);
+    list.innerHTML = "";
+    matches.forEach(s => list.appendChild(buildSurahCardButton(s)));
+    renderSearchQuickResults(trimmed);
+    return;
+  }
+
+  list.className = "juz-grouped-list";
+  list.innerHTML = "";
+  const groups = getSurahsByJuz();
+  groups.forEach(g => {
+    const box = document.createElement("div");
+    box.className = "juz-group-box";
+    const hdr = document.createElement("button");
+    hdr.type = "button";
+    hdr.className = "juz-group-header";
+    hdr.innerHTML = `<span>${t(lang, "juzWord")} ${g.juz}</span><span>▾</span>`;
+    hdr.onclick = () => box.classList.toggle("collapsed");
+
+    const body = document.createElement("div");
+    body.className = "juz-group-body";
+    g.items.forEach(s => body.appendChild(buildSurahCardButton(s)));
+
+    box.appendChild(hdr);
+    box.appendChild(body);
+    list.appendChild(box);
+  });
+  renderSearchQuickResults("");
+};
+
+function switchStudyTab(tab) {
+  activeStudyTab = tab;
+  document.querySelectorAll(".study-tab").forEach(btn => {
+    const isMatch = btn.getAttribute("data-tab") === tab;
+    btn.classList.toggle("active", isMatch);
+    btn.setAttribute("aria-selected", String(isMatch));
+  });
+
+  const browseModeBar = document.getElementById("browseModeBar");
+  const notesPanel = document.getElementById("notesPanel");
+  const bookmarksPanel = document.getElementById("bookmarksPanel");
+  const settingsPanel = document.getElementById("settingsPanel");
+  const continueCard = document.getElementById("continueReadingCard");
+  const surahBrowserCard = document.getElementById("surahBrowserCard");
+
+  if (browseModeBar) browseModeBar.hidden = tab !== "browse";
+  if (continueCard) continueCard.hidden = tab !== "browse";
+  if (surahBrowserCard) surahBrowserCard.hidden = tab !== "browse";
+  if (notesPanel) notesPanel.hidden = tab !== "notes";
+  if (bookmarksPanel) bookmarksPanel.hidden = tab !== "bookmarks";
+  if (settingsPanel) settingsPanel.hidden = tab !== "settings";
+
+  if (tab === "notes") {
+    updateNoteTargetLabel();
+    renderNotesList();
+  } else if (tab === "bookmarks") {
+    renderBookmarksList();
+  } else if (tab === "settings") {
+    applyReadingSettingsUI();
+  }
+}
+
+document.querySelectorAll(".study-tab").forEach(btn => {
+  btn.onclick = () => switchStudyTab(btn.getAttribute("data-tab"));
+});
+
+const modeSurahBtn = document.getElementById("modeSurahBtn");
+const modeJuzBtn = document.getElementById("modeJuzBtn");
+if (modeSurahBtn && modeJuzBtn) {
+  modeSurahBtn.onclick = () => {
+    browseMode = "surah";
+    modeSurahBtn.classList.add("active");
+    modeJuzBtn.classList.remove("active");
+    render(searchInput.value);
+  };
+  modeJuzBtn.onclick = () => {
+    browseMode = "juz";
+    modeJuzBtn.classList.add("active");
+    modeSurahBtn.classList.remove("active");
+    render(searchInput.value);
+  };
+}
+
+const quickSearchFocusBtn = document.getElementById("quickSearchFocusBtn");
+if (quickSearchFocusBtn && searchInput) {
+  quickSearchFocusBtn.onclick = () => {
+    switchStudyTab("browse");
+    searchInput.scrollIntoView({ behavior: "smooth", block: "center" });
+    searchInput.focus();
+  };
+}
+
+function renderBookmarksList() {
+  const box = document.getElementById("bookmarksList");
+  const badge = document.getElementById("bookmarksCountBadge");
+  const items = loadJsonArray(BOOKMARKS_KEY);
+  if (badge) badge.textContent = String(items.length);
+  if (!box) return;
+  if (!items.length) {
+    box.innerHTML = `<p class="muted">${t(lang, "bookmarksEmpty")}</p>`;
+    return;
+  }
+  box.innerHTML = "";
+  items.forEach((bm, idx) => {
+    const row = document.createElement("div");
+    row.className = "saved-item-card";
+    row.innerHTML = `
+      <div class="saved-item-main">
+        <strong>${surahLabel(bm.surah)} · ${t(lang, "ayahWord")} ${bm.ayah}</strong>
+        <p>${bm.snippet || ""}</p>
+        <small>${formatRelativeTime(bm.createdAt)}</small>
+      </div>
+      <div class="saved-item-actions">
+        <button type="button" class="mini-action-btn" data-open="${idx}">${t(lang, "goToBookmark")}</button>
+        <button type="button" class="mini-action-btn stop" data-del="${idx}">${t(lang, "deleteBtn")}</button>
+      </div>
+    `;
+    row.querySelector("[data-open]").onclick = async () => {
+      switchStudyTab("browse");
+      await choose(bm.surah, { restoreSavedAyah: false, scrollToReading: true });
+      highlightSavedAyah(bm.ayah, true);
+    };
+    row.querySelector("[data-del]").onclick = () => {
+      const updated = loadJsonArray(BOOKMARKS_KEY).filter((_, i) => i !== idx);
+      saveJsonArray(BOOKMARKS_KEY, updated);
+      renderBookmarksList();
+    };
+    box.appendChild(row);
+  });
+}
+
+const bookmarkCurrentBtn = document.getElementById("bookmarkCurrentBtn");
+if (bookmarkCurrentBtn) {
+  bookmarkCurrentBtn.onclick = () => {
+    const ayahEl = document.getElementById("ayah-" + currentAyah);
+    const snippet = ayahEl ? ayahEl.textContent.trim().slice(0, 95) : "";
+    const items = loadJsonArray(BOOKMARKS_KEY).filter(x => !(Number(x.surah) === selected && Number(x.ayah) === currentAyah));
+    items.unshift({ surah: selected, ayah: currentAyah, snippet, createdAt: Date.now() });
+    saveJsonArray(BOOKMARKS_KEY, items);
+    setStatus(t(lang, "bookmarkedToast"));
+    renderBookmarksList();
+  };
+}
+
+function updateNoteTargetLabel() {
+  const lbl = document.getElementById("noteTargetLabel");
+  if (lbl) lbl.textContent = `${surahLabel(selected)} · ${t(lang, "ayahWord")} ${currentAyah}`;
+}
+
+function renderNotesList() {
+  const box = document.getElementById("notesList");
+  const items = loadJsonArray(NOTES_KEY);
+  if (!box) return;
+  if (!items.length) {
+    box.innerHTML = `<p class="muted">${t(lang, "notesEmpty")}</p>`;
+    return;
+  }
+  box.innerHTML = "";
+  items.forEach((nt, idx) => {
+    const row = document.createElement("div");
+    row.className = "saved-item-card";
+    row.innerHTML = `
+      <div class="saved-item-main">
+        <strong>${surahLabel(nt.surah)} · ${t(lang, "ayahWord")} ${nt.ayah}</strong>
+        <p></p>
+        <small>${formatRelativeTime(nt.createdAt)}</small>
+      </div>
+      <div class="saved-item-actions">
+        <button type="button" class="mini-action-btn" data-open="${idx}">${t(lang, "goToBookmark")}</button>
+        <button type="button" class="mini-action-btn stop" data-del="${idx}">${t(lang, "deleteBtn")}</button>
+      </div>
+    `;
+    row.querySelector("p").textContent = nt.text;
+    row.querySelector("[data-open]").onclick = async () => {
+      switchStudyTab("browse");
+      await choose(nt.surah, { restoreSavedAyah: false, scrollToReading: true });
+      highlightSavedAyah(nt.ayah, true);
+    };
+    row.querySelector("[data-del]").onclick = () => {
+      const updated = loadJsonArray(NOTES_KEY).filter((_, i) => i !== idx);
+      saveJsonArray(NOTES_KEY, updated);
+      renderNotesList();
+    };
+    box.appendChild(row);
+  });
+}
+
+const saveNoteBtn = document.getElementById("saveNoteBtn");
+const noteInput = document.getElementById("noteInput");
+const noteFeedback = document.getElementById("noteFeedback");
+if (saveNoteBtn && noteInput) {
+  saveNoteBtn.onclick = () => {
+    const text = noteInput.value.trim();
+    if (!text) return;
+    const items = loadJsonArray(NOTES_KEY);
+    items.unshift({ surah: selected, ayah: currentAyah, text, createdAt: Date.now() });
+    saveJsonArray(NOTES_KEY, items);
+    noteInput.value = "";
+    if (noteFeedback) noteFeedback.textContent = t(lang, "noteSavedMsg");
+    renderNotesList();
+  };
+}
+
+const fontSizeRange = document.getElementById("fontSizeRange");
+const themeSelect = document.getElementById("themeSelect");
+const autoScrollCheck = document.getElementById("autoScrollCheck");
+const showAyahNumCheck = document.getElementById("showAyahNumCheck");
+const resetSettingsBtn = document.getElementById("resetSettingsBtn");
+
+if (fontSizeRange) {
+  fontSizeRange.oninput = () => {
+    readingSettings.fontSize = Number(fontSizeRange.value) || 23;
+    saveReadingSettings();
+    applyReadingSettingsUI();
+  };
+}
+if (themeSelect) {
+  themeSelect.onchange = () => {
+    readingSettings.theme = themeSelect.value || "classic";
+    saveReadingSettings();
+    applyReadingSettingsUI();
+  };
+}
+if (autoScrollCheck) {
+  autoScrollCheck.onchange = () => {
+    readingSettings.autoScroll = autoScrollCheck.checked;
+    saveReadingSettings();
+  };
+}
+if (showAyahNumCheck) {
+  showAyahNumCheck.onchange = () => {
+    readingSettings.showAyahNumbers = showAyahNumCheck.checked;
+    saveReadingSettings();
+    applyReadingSettingsUI();
+  };
+}
+if (resetSettingsBtn) {
+  resetSettingsBtn.onclick = () => {
+    readingSettings = { ...DEFAULT_SETTINGS };
+    saveReadingSettings();
+    applyReadingSettingsUI();
+  };
+}
+
+const _baseSaveReadingPosition = saveReadingPosition;
+saveReadingPosition = function(surahNum, ayahNum) {
+  _baseSaveReadingPosition(surahNum, ayahNum);
+  recordRecentReading(surahNum, ayahNum);
+};
+
+const _baseHighlightSavedAyah = highlightSavedAyah;
+highlightSavedAyah = function(n, shouldScroll = false) {
+  _baseHighlightSavedAyah(n, shouldScroll && Boolean(readingSettings.autoScroll));
+  updateNoteTargetLabel();
+};
+
+const _baseApplyLanguageUI2 = applyLanguageUI;
+applyLanguageUI = function() {
+  _baseApplyLanguageUI2();
+  renderRecentChips();
+  renderBookmarksList();
+  renderNotesList();
+  updateNoteTargetLabel();
+};
+
+applyReadingSettingsUI();
+renderRecentChips();
+render(searchInput.value);
+
+// ===== Prayer Notifications Module =====
+const PRAYER_NOTIFY_KEY = "husary-prayer-notify-v1";
+const PRAYER_FIRED_KEY = "husary-prayer-fired-v1";
+
+const DEFAULT_NOTIFY_PREFS = {
+  enabled: false,
+  prayers: { Fajr: true, Dhuhr: true, Asr: true, Maghrib: true, Isha: true },
+  preMinutes: 0,
+  sound: true
+};
+
+let prayerNotifyPrefs = loadPrayerNotifyPrefs();
+let prayerNotifyCheckInterval = null;
+
+function loadPrayerNotifyPrefs() {
+  try {
+    const raw = localStorage.getItem(PRAYER_NOTIFY_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      ...DEFAULT_NOTIFY_PREFS,
+      ...parsed,
+      prayers: { ...DEFAULT_NOTIFY_PREFS.prayers, ...(parsed.prayers || {}) }
+    };
+  } catch (e) {
+    return { ...DEFAULT_NOTIFY_PREFS };
+  }
+}
+
+function savePrayerNotifyPrefs() {
+  try {
+    localStorage.setItem(PRAYER_NOTIFY_KEY, JSON.stringify(prayerNotifyPrefs));
+  } catch (e) {}
+}
+
+function playGentleAdhanChime() {
+  if (!prayerNotifyPrefs.sound) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.22;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.6);
+    });
+  } catch (e) {}
+}
+
+async function showPrayerSystemNotification(title, body, tag) {
+  playGentleAdhanChime();
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    setPrayerStatus(`${title} — ${body}`);
+    return;
+  }
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && reg.showNotification) {
+        await reg.showNotification(title, {
+          body,
+          icon: "./icon.svg",
+          badge: "./icon.svg",
+          tag,
+          renotify: true
+        });
+        return;
+      }
+    }
+    new Notification(title, { body, icon: "./icon.svg", tag });
+  } catch (e) {}
+}
+
+function getFiredLog() {
+  try {
+    const raw = localStorage.getItem(PRAYER_FIRED_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function markPrayerFired(key) {
+  const log = getFiredLog();
+  log[key] = Date.now();
+  const keys = Object.keys(log);
+  if (keys.length > 40) delete log[keys[0]];
+  try {
+    localStorage.setItem(PRAYER_FIRED_KEY, JSON.stringify(log));
+  } catch (e) {}
+}
+
+function checkAndTriggerPrayerNotifications() {
+  if (!prayerNotifyPrefs.enabled || !currentTodayTimings) return;
+  const now = new Date();
+  const todayStr = formatDateKey(now);
+  const preMs = (Number(prayerNotifyPrefs.preMinutes) || 0) * 60 * 1000;
+  const firedLog = getFiredLog();
+
+  ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].forEach(pKey => {
+    if (!prayerNotifyPrefs.prayers[pKey]) return;
+    const exactDate = parseTimeOnDate(now, currentTodayTimings[pKey]);
+    if (!exactDate) return;
+
+    const triggerTime = exactDate.getTime() - preMs;
+    const diff = now.getTime() - triggerTime;
+    const uniqueKey = `${todayStr}_${pKey}_pre${prayerNotifyPrefs.preMinutes}`;
+
+    if (diff >= 0 && diff < 65000 && !firedLog[uniqueKey]) {
+      markPrayerFired(uniqueKey);
+      const prayerName = t(lang, PRAYER_I18N_MAP[pKey]);
+      const title = preMs > 0
+        ? `اقترب موعد صلاة ${prayerName}`
+        : `حان الآن موعد صلاة ${prayerName}`;
+      const body = preMs > 0
+        ? `باقي ${prayerNotifyPrefs.preMinutes} دقيقة على أذان ${prayerName} (${currentTodayTimings[pKey]})`
+        : `الوقت: ${currentTodayTimings[pKey]} · تقبل الله طاعتكم`;
+      showPrayerSystemNotification(title, body, uniqueKey);
+    }
+  });
+}
+
+function syncPrayerNotifyUI() {
+  const toggle = document.getElementById("prayerNotifyToggle");
+  const optionsBox = document.getElementById("prayerNotifyOptions");
+  const preSelect = document.getElementById("prayerPreAlertSelect");
+  const soundCheck = document.getElementById("prayerSoundCheck");
+
+  if (toggle) toggle.checked = Boolean(prayerNotifyPrefs.enabled);
+  if (optionsBox) optionsBox.hidden = !prayerNotifyPrefs.enabled;
+  if (preSelect) preSelect.value = String(prayerNotifyPrefs.preMinutes || 0);
+  if (soundCheck) soundCheck.checked = Boolean(prayerNotifyPrefs.sound);
+
+  document.querySelectorAll("[data-notify-prayer]").forEach(cb => {
+    const k = cb.getAttribute("data-notify-prayer");
+    cb.checked = Boolean(prayerNotifyPrefs.prayers[k]);
+  });
+}
+
+function initPrayerNotifications() {
+  const toggle = document.getElementById("prayerNotifyToggle");
+  const testBtn = document.getElementById("testPrayerNotifyBtn");
+  const preSelect = document.getElementById("prayerPreAlertSelect");
+  const soundCheck = document.getElementById("prayerSoundCheck");
+
+  if (toggle) {
+    toggle.onchange = async () => {
+      if (toggle.checked) {
+        if (!("Notification" in window)) {
+          toggle.checked = false;
+          setPrayerStatus("المتصفح الحالي لا يدعم إشعارات النظام.");
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          toggle.checked = false;
+          prayerNotifyPrefs.enabled = false;
+          savePrayerNotifyPrefs();
+          syncPrayerNotifyUI();
+          setPrayerStatus("تم رفض إذن الإشعارات. يرجى السماح بها من إعدادات المتصفح.");
+          return;
+        }
+        prayerNotifyPrefs.enabled = true;
+        setPrayerStatus("تم تفعيل إشعارات مواقيت الصلاة بنجاح.");
+      } else {
+        prayerNotifyPrefs.enabled = false;
+        setPrayerStatus("تم إيقاف إشعارات الصلاة.");
+      }
+      savePrayerNotifyPrefs();
+      syncPrayerNotifyUI();
+      checkAndTriggerPrayerNotifications();
+    };
+  }
+
+  document.querySelectorAll("[data-notify-prayer]").forEach(cb => {
+    cb.onchange = () => {
+      const k = cb.getAttribute("data-notify-prayer");
+      prayerNotifyPrefs.prayers[k] = cb.checked;
+      savePrayerNotifyPrefs();
+    };
+  });
+
+  if (preSelect) {
+    preSelect.onchange = () => {
+      prayerNotifyPrefs.preMinutes = Number(preSelect.value) || 0;
+      savePrayerNotifyPrefs();
+    };
+  }
+
+  if (soundCheck) {
+    soundCheck.onchange = () => {
+      prayerNotifyPrefs.sound = soundCheck.checked;
+      savePrayerNotifyPrefs();
+    };
+  }
+
+  if (testBtn) {
+    testBtn.onclick = async () => {
+      if ("Notification" in window && Notification.permission !== "granted") {
+        await Notification.requestPermission();
+      }
+      await showPrayerSystemNotification(
+        "تجربة إشعار الصلاة",
+        "إشعارات مواقيت الصلاة تعمل بنجاح في تطبيق القرآن الكريم.",
+        "prayer-test"
+      );
+    };
+  }
+
+  syncPrayerNotifyUI();
+  if (prayerNotifyCheckInterval) clearInterval(prayerNotifyCheckInterval);
+  prayerNotifyCheckInterval = setInterval(checkAndTriggerPrayerNotifications, 15000);
+}
+
+initPrayerNotifications();

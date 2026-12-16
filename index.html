@@ -86,11 +86,90 @@
 <div class="progress"><div id="progressBar"></div></div>
 </section>
 
-<section class="card top-search-card">
+<section class="study-nav-shell">
+  <div class="study-pill-bar" role="tablist" aria-label="أقسام التصفح">
+    <button type="button" id="quickSearchFocusBtn" class="pill-icon-btn" aria-label="بحث">🔍</button>
+    <button type="button" class="study-tab" data-tab="settings" role="tab" aria-selected="false" data-i18n="tabSettings">الإعدادات</button>
+    <button type="button" class="study-tab" data-tab="bookmarks" role="tab" aria-selected="false" data-i18n="tabBookmarks">المرجعيات</button>
+    <button type="button" class="study-tab" data-tab="notes" role="tab" aria-selected="false" data-i18n="tabNotes">الملاحظات</button>
+    <button type="button" class="study-tab active" data-tab="browse" role="tab" aria-selected="true" data-i18n="tabSurahJuz">سورة / الجزء</button>
+  </div>
+  <div class="study-sub-bar" id="browseModeBar">
+    <button type="button" class="sub-mode-btn" id="modeJuzBtn" data-mode="juz" data-i18n="subTabJuz">الجزء</button>
+    <button type="button" class="sub-mode-btn active" id="modeSurahBtn" data-mode="surah" data-i18n="subTabSurah">سورة</button>
+  </div>
+</section>
+
+<section class="card top-search-card" id="searchSectionCard">
 <div class="search-bar-wrap">
 <input id="search" class="top-search-input" type="search" placeholder="ابحث عن سورة...">
 </div>
 <div id="searchResults" class="search-results" aria-live="polite"></div>
+</section>
+
+<section class="card continue-card" id="continueReadingCard">
+  <div class="continue-head">
+    <h2 data-i18n="continueReadingTitle">متابعة القراءة</h2>
+    <span class="muted" id="recentCountLabel">🕒 <span data-i18n="recentSurahsLabel">المواضع الأخيرة</span> (<span id="recentCountNum">0</span>)</span>
+  </div>
+  <div id="recentChipsRow" class="recent-chips-row"></div>
+</section>
+
+<section class="card hub-panel" id="notesPanel" hidden>
+  <div class="section-head">
+    <h2 data-i18n="notesHeading">الملاحظات الشخصية</h2>
+    <span class="muted" id="noteTargetLabel">الفاتحة · آية 1</span>
+  </div>
+  <div class="note-editor-box">
+    <textarea id="noteInput" rows="3" placeholder="اكتب ملاحظتك أو تأملك حول السورة أو الآية..."></textarea>
+    <div class="note-editor-actions">
+      <button type="button" id="saveNoteBtn" data-i18n="saveNoteBtn">حفظ الملاحظة</button>
+      <span id="noteFeedback" class="muted"></span>
+    </div>
+  </div>
+  <div id="notesList" class="saved-items-list"></div>
+</section>
+
+<section class="card hub-panel" id="bookmarksPanel" hidden>
+  <div class="section-head">
+    <h2 data-i18n="bookmarksHeading">المرجعيات المحفوظة</h2>
+    <span class="muted" id="bookmarksCountBadge">0</span>
+  </div>
+  <div id="bookmarksList" class="saved-items-list"></div>
+</section>
+
+<section class="card hub-panel" id="settingsPanel" hidden>
+  <div class="section-head">
+    <h2 data-i18n="settingsHeading">إعدادات القراءة والعرض</h2>
+  </div>
+  <div class="settings-grid">
+    <div class="setting-row">
+      <label for="fontSizeRange" data-i18n="settingFontSize">حجم خط الآيات:</label>
+      <div class="setting-control-inline">
+        <input id="fontSizeRange" type="range" min="18" max="34" step="1" value="23">
+        <strong id="fontSizeValue">23px</strong>
+      </div>
+    </div>
+    <div class="setting-row">
+      <label for="themeSelect" data-i18n="settingTheme">مظهر القراءة:</label>
+      <select id="themeSelect" class="setting-select">
+        <option value="classic" data-i18n="themeClassic">كلاسيكي دافئ</option>
+        <option value="sepia" data-i18n="themeSepia">ورقي مريح</option>
+        <option value="dark" data-i18n="themeDark">ليلي داكن</option>
+      </select>
+    </div>
+    <label class="setting-check">
+      <input id="autoScrollCheck" type="checkbox" checked>
+      <span data-i18n="settingAutoScroll">التمرير التلقائي للآية أثناء التلاوة</span>
+    </label>
+    <label class="setting-check">
+      <input id="showAyahNumCheck" type="checkbox" checked>
+      <span data-i18n="settingShowAyahNumbers">إظهار أرقام الآيات المزخرفة</span>
+    </label>
+    <div>
+      <button type="button" id="resetSettingsBtn" class="gold" data-i18n="settingResetBtn">استعادة الإعدادات الافتراضية</button>
+    </div>
+  </div>
 </section>
 
 <section class="card prayer-card" id="prayerSection" hidden>
@@ -109,6 +188,38 @@
   <strong id="prayerNextName">—</strong>
   <span class="prayer-countdown-pill" id="prayerCountdown">00:00:00</span>
 </div>
+<div class="prayer-notify-bar" id="prayerNotifyBar">
+  <div class="prayer-notify-top">
+    <label class="setting-check">
+      <input id="prayerNotifyToggle" type="checkbox">
+      <span data-i18n="prayerNotifyEnable">تفعيل إشعارات مواقيت الصلاة</span>
+    </label>
+    <button type="button" id="testPrayerNotifyBtn" class="mini-action-btn" data-i18n="prayerTestNotifyBtn">تجربة الإشعار</button>
+  </div>
+  <div class="prayer-notify-options" id="prayerNotifyOptions" hidden>
+    <div class="prayer-notify-chips">
+      <label class="notify-chip"><input type="checkbox" data-notify-prayer="Fajr" checked> <span data-i18n="prayerFajr">الفجر</span></label>
+      <label class="notify-chip"><input type="checkbox" data-notify-prayer="Dhuhr" checked> <span data-i18n="prayerDhuhr">الظهر</span></label>
+      <label class="notify-chip"><input type="checkbox" data-notify-prayer="Asr" checked> <span data-i18n="prayerAsr">العصر</span></label>
+      <label class="notify-chip"><input type="checkbox" data-notify-prayer="Maghrib" checked> <span data-i18n="prayerMaghrib">المغرب</span></label>
+      <label class="notify-chip"><input type="checkbox" data-notify-prayer="Isha" checked> <span data-i18n="prayerIsha">العشاء</span></label>
+    </div>
+    <div class="prayer-notify-row">
+      <label for="prayerPreAlertSelect" data-i18n="prayerPreAlertLabel">تنبيه مسبق:</label>
+      <select id="prayerPreAlertSelect" class="setting-select">
+        <option value="0" data-i18n="prayerAlertExact">في وقت الصلاة تماماً</option>
+        <option value="5" data-i18n="prayerAlert5m">قبل 5 دقائق</option>
+        <option value="10" data-i18n="prayerAlert10m">قبل 10 دقائق</option>
+        <option value="15" data-i18n="prayerAlert15m">قبل 15 دقيقة</option>
+      </select>
+      <label class="setting-check">
+        <input id="prayerSoundCheck" type="checkbox" checked>
+        <span data-i18n="prayerSoundLabel">صوت تنبيه</span>
+      </label>
+    </div>
+  </div>
+</div>
+
 <div class="prayer-grid" id="prayerGrid">
   <div class="prayer-item" data-prayer="Fajr"><span class="prayer-name" data-i18n="prayerFajr">الفجر</span><strong class="prayer-time" id="time-Fajr">--:--</strong></div>
   <div class="prayer-item" data-prayer="Sunrise"><span class="prayer-name" data-i18n="prayerSunrise">الشروق</span><strong class="prayer-time" id="time-Sunrise">--:--</strong></div>
@@ -121,12 +232,21 @@
 </section>
 
 <section class="card reading" id="readingSection">
-<div class="section-head"><h2 id="readTitle">قراءة القرآن</h2><span class="muted" data-i18n="uthmaniLabel">الرسم العثماني</span></div>
+<div class="section-head">
+  <h2 id="readTitle">قراءة القرآن</h2>
+  <div class="reading-head-tools">
+    <button type="button" id="bookmarkCurrentBtn" class="bookmark-mini-btn" data-i18n="bookmarkCurrentBtn">حفظ مرجعية</button>
+    <span class="muted" data-i18n="uthmaniLabel">الرسم العثماني</span>
+  </div>
+</div>
 <div id="verses" class="verses" data-i18n="chooseSurahPrompt">اختر سورة لعرض آياتها.</div>
 </section>
 
-<section class="card">
-<div class="section-head"><h2 data-i18n="surahsHeading">سور القرآن الكريم</h2></div>
+<section class="card" id="surahBrowserCard">
+<div class="section-head">
+  <h2 id="browserHeading" data-i18n="surahsHeading">سور القرآن الكريم</h2>
+  <span class="muted" id="browserModeBadge">114</span>
+</div>
 <div id="surahList" class="surah-list"><p data-i18n="loadingSurahs">جارٍ تحميل قائمة السور...</p></div>
 </section>
 </main>

@@ -1,4 +1,4 @@
-const CACHE="husary-quran-shell-v15";
+const CACHE="husary-quran-shell-v17";
 const SHELL=["./","./index.html","./style.css","./i18n.js","./app.js","./manifest.json","./icon.svg"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL))));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));
